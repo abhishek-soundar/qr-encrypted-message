@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR-Encrypted Message v0 - Classroom Demo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-content">
+        <div>
+          <h1>🔐 QR-Encrypted Message</h1>
+          <p class="subtitle">v0 — Educational Crypto Demo | End-to-End Symmetric Encryption via QR Code</p>
+        </div>
+        <div class="header-meta">
+          <span class="demo-badge">DEMO v0.1</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Two-column layout -->
+      <div class="grid grid-cols-2">
+        <!-- LEFT: Encryption Panel -->
+        <section class="panel panel-encrypt">
+          <div class="panel-header">
+            <h2>📝 Step 1: Create & Encrypt</h2>
+            <p class="panel-subtitle">Write a message, set a passphrase, and generate a QR code</p>
+          </div>
+
+          <div class="form-group">
+            <label for="message">Your Message</label>
+            <textarea 
+              id="message" 
+              placeholder="Enter a secret message here (supports multi-line)..."
+              rows="4"
+            ></textarea>
+            <small class="help-text">Plain text will be encrypted with AES-256-GCM using your passphrase as the key.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="passphrase">Passphrase</label>
+            <input 
+              type="password" 
+              id="passphrase" 
+              placeholder="Enter a strong passphrase..."
+            >
+            <small class="help-text">Used to derive encryption key via PBKDF2 + SHA-256. Never stored in the QR.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="confirm-passphrase">
+              <input type="checkbox" id="show-passphrase"> Show passphrase
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="iterations">PBKDF2 Iterations</label>
+            <div class="slider-group">
+              <input 
+                type="range" 
+                id="iterations" 
+                min="10000" 
+                max="300000" 
+                value="150000"
+                step="10000"
+              >
+              <input 
+                type="number" 
+                id="iterations-display" 
+                value="150000"
+                min="10000"
+                max="300000"
+              >
+            </div>
+            <small class="help-text">Higher = slower but more secure. Aim for <2s on your machine.</small>
+          </div>
+
+          <button id="encrypt-btn" class="btn btn-primary btn-block">
+            Encrypt & Generate QR
+          </button>
+
+          <!-- QR Display -->
+          <div id="qr-result" class="result-section" style="display:none;">
+            <div class="result-box success">
+              <h3>✓ Encryption Successful</h3>
+              <div id="qr-container" class="qr-container"></div>
+              
+              <div class="action-buttons">
+                <button id="download-qr-btn" class="btn btn-secondary">⬇ Download QR Image</button>
+                <button id="copy-payload-btn" class="btn btn-secondary">📋 Copy Payload JSON</button>
+                <button id="show-details-btn" class="btn btn-secondary">🔍 Show Details</button>
+              </div>
+
+              <div id="encryption-details" class="details-panel" style="display:none;">
+                <h4>Encryption Details (Educational)</h4>
+                <div class="details-grid">
+                  <div class="detail-item">
+                    <label>Salt (base64)</label>
+                    <code id="detail-salt" class="copyable"></code>
+                  </div>
+                  <div class="detail-item">
+                    <label>IV / Nonce (base64)</label>
+                    <code id="detail-iv" class="copyable"></code>
+                  </div>
+                  <div class="detail-item">
+                    <label>Ciphertext (base64)</label>
+                    <code id="detail-ct" class="copyable" style="word-break:break-all;"></code>
+                  </div>
+                  <div class="detail-item full-width">
+                    <label>Full Payload JSON</label>
+                    <code id="detail-payload" class="copyable" style="word-break:break-all;"></code>
+                  </div>
+                </div>
+                <p class="info-text">
+                  The QR contains the encrypted payload with all necessary parameters except the passphrase.
+                  Only someone with the correct passphrase can decrypt this.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Error Display -->
+          <div id="encrypt-error" class="result-section" style="display:none;">
+            <div class="result-box error">
+              <h3>❌ Encryption Error</h3>
+              <p id="encrypt-error-msg"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT: Decryption Panel -->
+        <section class="panel panel-decrypt">
+          <div class="panel-header">
+            <h2>🔓 Step 2: Receive & Decrypt</h2>
+            <p class="panel-subtitle">Load a QR code and decrypt using the passphrase</p>
+          </div>
+
+          <!-- Tab Navigation -->
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="camera-tab">📷 Camera Scan</button>
+            <button class="tab-btn" data-tab="upload-tab">📸 Upload Image</button>
+            <button class="tab-btn" data-tab="paste-tab">📋 Paste JSON</button>
+          </div>
+
+          <!-- Camera Scanner Tab -->
+          <div id="camera-tab" class="tab-content active">
+            <div class="form-group">
+              <button id="start-camera-btn" class="btn btn-secondary btn-block">
+                🎥 Start Camera
+              </button>
+              <div id="camera-container" style="display:none;">
+                <video id="preview" style="width:100%; border-radius:8px; margin-bottom:10px;"></video>
+                <button id="stop-camera-btn" class="btn btn-secondary btn-block">Stop Camera</button>
+              </div>
+            </div>
+            <div id="camera-status" class="status-text"></div>
+          </div>
+
+          <!-- File Upload Tab -->
+          <div id="upload-tab" class="tab-content">
+            <div class="form-group">
+              <input 
+                type="file" 
+                id="qr-file-input" 
+                accept="image/*"
+              >
+              <small class="help-text">Upload PNG, JPG, or other image containing a QR code.</small>
+            </div>
+            <div id="upload-status" class="status-text"></div>
+          </div>
+
+          <!-- Paste JSON Tab -->
+          <div id="paste-tab" class="tab-content">
+            <div class="form-group">
+              <label for="payload-paste">Paste QR Payload (base64-encoded JSON)</label>
+              <textarea 
+                id="payload-paste" 
+                placeholder="Paste the encoded QR payload here..."
+                rows="4"
+              ></textarea>
+              <button id="parse-paste-btn" class="btn btn-secondary btn-block">Parse Payload</button>
+            </div>
+          </div>
+
+          <!-- Passphrase for Decryption -->
+          <div id="decrypt-form" style="display:none;">
+            <hr style="margin:20px 0; opacity:0.2;">
+            <div class="form-group">
+              <label for="decrypt-passphrase">Passphrase (to Decrypt)</label>
+              <input 
+                type="password" 
+                id="decrypt-passphrase" 
+                placeholder="Enter the passphrase..."
+              >
+              <small class="help-text">Must match the passphrase used during encryption.</small>
+            </div>
+            <label>
+              <input type="checkbox" id="show-decrypt-passphrase"> Show passphrase
+            </label>
+            <button id="decrypt-btn" class="btn btn-primary btn-block">
+              Decrypt Message
+            </button>
+          </div>
+
+          <!-- Decryption Result -->
+          <div id="decrypt-result" class="result-section" style="display:none;">
+            <div class="result-box success">
+              <h3>✓ Decryption Successful</h3>
+              <div class="plaintext-box">
+                <label>Decrypted Message:</label>
+                <p id="decrypted-message"></p>
+              </div>
+              <button id="copy-decrypted-btn" class="btn btn-secondary">📋 Copy Message</button>
+              <button id="show-decrypt-details-btn" class="btn btn-secondary">🔍 Show Details</button>
+            </div>
+
+            <div id="decrypt-details" class="details-panel" style="display:none;">
+              <h4>Decryption Details</h4>
+              <div class="details-grid">
+                <div class="detail-item">
+                  <label>Derived Key Hash (SHA-256)</label>
+                  <code id="detail-key-hash" class="copyable"></code>
+                </div>
+                <div class="detail-item">
+                  <label>Iterations Used</label>
+                  <code id="detail-iterations-used"></code>
+                </div>
+                <div class="detail-item">
+                  <label>Algorithm</label>
+                  <code id="detail-alg-used"></code>
+                </div>
+                <div class="detail-item">
+                  <label>Decryption Time</label>
+                  <code id="detail-decrypt-time"></code>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Decryption Error -->
+          <div id="decrypt-error" class="result-section" style="display:none;">
+            <div class="result-box error">
+              <h3>❌ Decryption Failed</h3>
+              <p id="decrypt-error-msg"></p>
+              <button id="clear-decrypt-error-btn" class="btn btn-secondary">Clear & Try Again</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Educational Panels (Bottom) -->
+      <section class="educational-panels">
+        <div class="panel">
+          <div class="panel-header">
+            <h3>📚 How It Works</h3>
+          </div>
+          <div class="flow-diagram">
+            <div class="flow-step">
+              <div class="flow-icon">1️⃣</div>
+              <div class="flow-label"><strong>Plaintext Message</strong><br><small>Your secret</small></div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-step">
+              <div class="flow-icon">🔑</div>
+              <div class="flow-label"><strong>PBKDF2</strong><br><small>Derive key from passphrase + salt</small></div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-step">
+              <div class="flow-icon">🔐</div>
+              <div class="flow-label"><strong>AES-256-GCM</strong><br><small>Encrypt with derived key + IV</small></div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-step">
+              <div class="flow-icon">⬜</div>
+              <div class="flow-label"><strong>QR Code</strong><br><small>Encoded encrypted payload</small></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>⚠️ Security Notes (v0 Demo)</h3>
+          </div>
+          <ul class="security-list">
+            <li><strong>QR contains encrypted data only.</strong> The passphrase is never stored in the QR.</li>
+            <li><strong>PBKDF2 is acceptable for demo.</strong> For production, use Argon2 (better password hashing).</li>
+            <li><strong>AES-256-GCM provides authentication.</strong> Any tampering with ciphertext causes decryption to fail.</li>
+            <li><strong>Passphrase strength matters.</strong> A weak passphrase can be brute-forced. Use 12+ characters.</li>
+            <li><strong>No server involvement.</strong> Everything is client-side; data never leaves your browser.</li>
+            <li><strong>Production recommendations:</strong> Use Argon2, implement secure passphrase input, store QR securely (not in localStorage), use TLS for any network transfer, consider 2FA for sensitive messages.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>🎓 Demo & Samples</h3>
+          </div>
+          <p>Try these demos to understand the flow:</p>
+          <button id="load-sample-btn" class="btn btn-secondary">Load Sample Message</button>
+          <button id="export-sample-btn" class="btn btn-secondary">Export Current QR as JSON</button>
+          <button id="import-sample-btn" class="btn btn-secondary">Import from JSON File</button>
+          <div id="demo-status" class="status-text"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <p>QR-Encrypted Message v0.1 — Built with Web Crypto API + QR Code Library. For classroom demonstrations only.</p>
+      <p><small>© 2025 Educational Demo | <a href="#" onclick="alert('See README.md for full documentation')">View Full Docs</a></small></p>
+    </footer>
+  </div>
+
+  <!-- External Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode.js/1.5.3/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
+  <!-- Application Scripts -->
+  <script src="crypto.js"></script>
+<script src="qr-handler.js"></script>
+<script src="scanner.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>

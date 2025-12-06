@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "alg": "AES-GCM",
+  "kdf": "PBKDF2",
+  "keyLen": 256,
+  "iterations": 150000,
+  "salt": "9fX2Kp8mL/5vQr3nT1jZ6w==",
+  "iv": "7hK2mN4vP9sL1xR5",
+  "ct": "rJ+Fk3nV8qW2mP7xL9tR5sZ/Ap+Bm8=",
+  "meta": {
+    "createdAt": "2025-12-03T14:30:00Z",
+    "note": "This is a sample encrypted payload for demonstration"
+  }
+}
